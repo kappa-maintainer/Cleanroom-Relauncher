@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+- MultiMC, Prism Launcher and PolyMC now recognize a running Cleanroom instance and skip the
+  installer on subsequent launches. A configured local ZIP still prompts when its version differs
+  or cannot be read.
+
 ### Changed (BREAKING)
 - The config GUI is no longer controlled by two booleans. `Show Config` is now a mode with the values
   `WHEN_OUTDATED` (default), `ALWAYS` and `NEVER`; `Always Show Config` was removed. Existing values are

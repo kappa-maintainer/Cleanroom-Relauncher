@@ -23,7 +23,7 @@ public class Relauncher implements IFMLLoadingPlugin {
     static final Object o = new Object();
 
     /** Main class of a Cleanroom launch, as declared by the {@code net.minecraftforge} patch. */
-    private static final String CLEANROOM_MAIN_CLASS = "top.outlands.foundation.boot.Foundation";
+    static final String CLEANROOM_MAIN_CLASS = "top.outlands.foundation.boot.Foundation";
     private static final String CLEANROOM_VERSION_CLASS = "com.cleanroommc.common.CleanroomVersion";
 
     public Relauncher() throws Throwable {
@@ -31,7 +31,8 @@ public class Relauncher implements IFMLLoadingPlugin {
         if (isServer(stacks)) return;
 
         boolean mmcLike = isMMCLike(stacks[stacks.length - 1].getClassName());
-        boolean cleanroom = isRunningCleanroom();
+        boolean cleanroom = isRunningCleanroom(mmcLike, System.getProperty("sun.java.command"),
+                Relauncher.class.getClassLoader());
 
         if (!workingDir.exists()) {
             workingDir.mkdirs();
@@ -39,10 +40,11 @@ public class Relauncher implements IFMLLoadingPlugin {
         LOGGER.info("Checking config");
         Config.syncConfig();
 
-        boolean showConfig = shouldShowConfig(cleanroom);
+        VersionState versions = VersionState.read();
+        boolean showConfig = shouldShowConfig(Config.showConfigMode, cleanroom, versions);
         LOGGER.info("Startup decision: launcher={}, cleanroom={}, mode={}, showConfig={}, installed={}, target={}",
                 mmcLike ? "mmc" : "other", cleanroom, Config.showConfigMode, showConfig,
-                VersionState.installedVersion(), VersionState.targetVersion());
+                versions.installed, versions.target);
 
         if (mmcLike) {
             // MultiMC-style launchers own the launch metadata, so installing the pack into the
@@ -99,22 +101,15 @@ public class Relauncher implements IFMLLoadingPlugin {
         ExitWrapper.exit(0);
     }
 
-    /**
-     * Whether the configuration GUI should be shown on this launch.
-     *
-     * <p>{@link ShowConfigMode#WHEN_OUTDATED} needs no persisted latch: "already configured" is
-     * expressed by the instance running the pinned Cleanroom version, which keeps the configuration
-     * file identical across launches instead of rewriting it after every successful start.
-     */
-    private static boolean shouldShowConfig(boolean cleanroom) {
-        switch (Config.showConfigMode) {
+    static boolean shouldShowConfig(ShowConfigMode mode, boolean cleanroom, VersionState versions) {
+        switch (mode) {
             case ALWAYS:
                 return true;
             case NEVER:
                 return false;
             case WHEN_OUTDATED:
             default:
-                return !cleanroom || VersionState.isOutdated();
+                return !cleanroom || versions.isOutdated();
         }
     }
 
@@ -127,25 +122,24 @@ public class Relauncher implements IFMLLoadingPlugin {
         UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
     }
 
-    private static boolean isMMCLike(String entry) {
+    static boolean isMMCLike(String entry) {
         return entry.startsWith("org.prismlauncher") || entry.startsWith("org.multimc") || entry.startsWith("org.polymc");
     }
 
     /**
-     * Whether this JVM already runs Cleanroom. The launch command is authoritative; the class check
-     * is only a fallback for launchers that do not expose it through {@code sun.java.command}.
+     * MMC launches the game inside its own JVM, so sun.java.command names the launcher on both
+     * Forge and Cleanroom. Check the running loader for Cleanroom's marker without initializing it.
      */
-    private static boolean isRunningCleanroom() {
-        String command = System.getProperty("sun.java.command");
-        if (command != null && !command.trim().isEmpty()) {
+    static boolean isRunningCleanroom(boolean mmcLike, String command, ClassLoader loader) {
+        if (!mmcLike && command != null && !command.trim().isEmpty()) {
             String trimmed = command.trim();
             int space = trimmed.indexOf(' ');
             return CLEANROOM_MAIN_CLASS.equals(space < 0 ? trimmed : trimmed.substring(0, space));
         }
         try {
-            Class.forName(CLEANROOM_VERSION_CLASS, false, Relauncher.class.getClassLoader());
+            Class.forName(CLEANROOM_VERSION_CLASS, false, loader);
             return true;
-        } catch (ClassNotFoundException e) {
+        } catch (ClassNotFoundException | UnsupportedClassVersionError e) {
             return false;
         }
     }

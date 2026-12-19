@@ -27,19 +27,33 @@ public class ArgumentGetter {
         }
         result.add("-cp");
         result.add(Config.classPath + new File(vanillaJar.getPath()));
-        String[] args = System.getProperty("sun.java.command").split(" -");
-        List<String> origin = new ArrayList<>();
-        origin.add(0, "top.outlands.foundation.boot.Foundation");
-        for (String pair : args) {
-            if (pair.startsWith("-")) {
-                pair = "-" + pair;
-                int cut = pair.indexOf(" ");
-                origin.add(pair.substring(0, cut));
-                origin.add(pair.substring(cut + 1));
+        result.add(Relauncher.CLEANROOM_MAIN_CLASS);
+        result.addAll(gameArgsForFml(System.getProperty("sun.java.command")));
+        return result;
+    }
 
+    /**
+     * The JVM joins the original arguments with spaces. Split at long options so paths with
+     * spaces and values starting with a single dash stay intact.
+     */
+    static List<String> gameArgsForFml(String command) {
+        List<String> args = new ArrayList<>();
+        if (command == null) return args;
+
+        for (String option : command.split(" (?=--\\S)")) {
+            if (!option.startsWith("--")) continue; // Skip the launcher main class.
+            String[] parts = option.split(" ", 2);
+            if (parts[0].contains("=")) {
+                args.add(option); // --key=value is one argument, even when the value contains spaces.
+            } else if (parts.length == 2 && parts[1].startsWith("-")) {
+                // FMLTweaker would otherwise mistake a negative value for the next option.
+                args.add(parts[0] + "=" + parts[1]);
+            } else {
+                args.add(parts[0]);
+                // FMLTweaker drops a trailing flag or consumes the next option without a value.
+                args.add(parts.length == 2 ? parts[1] : "");
             }
         }
-        result.addAll(origin);
-        return result;
+        return args;
     }
 }
