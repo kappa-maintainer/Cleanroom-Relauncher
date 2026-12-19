@@ -23,7 +23,7 @@ public class Relauncher implements IFMLLoadingPlugin {
     static final Object o = new Object();
 
     /** Main class of a Cleanroom launch, as declared by the {@code net.minecraftforge} patch. */
-    private static final String CLEANROOM_MAIN_CLASS = "top.outlands.foundation.boot.Foundation";
+    static final String CLEANROOM_MAIN_CLASS = "top.outlands.foundation.boot.Foundation";
     private static final String CLEANROOM_VERSION_CLASS = "com.cleanroommc.common.CleanroomVersion";
 
     public Relauncher() throws Throwable {
