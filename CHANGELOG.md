@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Fixed
+- The launcher no longer keeps a CPU thread busy while waiting for the relaunched game to exit.
 - MultiMC, Prism Launcher and PolyMC now recognize a running Cleanroom instance and skip the
   installer on subsequent launches. A configured local ZIP still prompts when its version differs
   or cannot be read.

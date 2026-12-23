@@ -8,10 +8,8 @@ import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nullable;
 import javax.swing.UIManager;
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.util.List;
 import java.util.Map;
 
@@ -82,23 +80,33 @@ public class Relauncher implements IFMLLoadingPlugin {
             Process p = relaunch.directory(Launch.minecraftHome).inheritIO().start();
             Config.save();
             Runtime.getRuntime().addShutdownHook(new Thread(p::destroy));
-            BufferedReader inputReader = new BufferedReader(new InputStreamReader(p.getInputStream()));
-            BufferedReader errorReader = new BufferedReader(new InputStreamReader(p.getErrorStream()));
-            String line;
-            while (p.isAlive()) {
-                while ((line = inputReader.readLine()) != null) {
-                    LOGGER.info(line);
-                }
-                while ((line = errorReader.readLine()) != null) {
-                    LOGGER.info(line);
-                }
-            }
+            // With inheritIO(), the game uses the parent JVM's stdin, stdout and stderr directly.
+            // No output needs forwarding, so just wait for the game to exit.
+            waitForExit(p);
         } catch (IOException e) {
             LOGGER.info("Launch failed: ", e);
             ExitWrapper.exit(1);
         }
 
         ExitWrapper.exit(0);
+    }
+
+    static void waitForExit(Process child) {
+        boolean interrupted = false;
+        try {
+            while (true) {
+                try {
+                    child.waitFor();
+                    return;
+                } catch (InterruptedException e) {
+                    // Returning now would trigger the parent's shutdown hook and stop the game.
+                    // Defer restoring the interrupt flag so the next waitFor() can block.
+                    interrupted = true;
+                }
+            }
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt();
+        }
     }
 
     static boolean shouldShowConfig(ShowConfigMode mode, boolean cleanroom, VersionState versions) {

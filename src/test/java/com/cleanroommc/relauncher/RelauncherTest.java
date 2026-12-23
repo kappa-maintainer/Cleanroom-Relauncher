@@ -6,6 +6,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,6 +21,37 @@ class RelauncherTest {
     private static final String INSTALLED = "0.6.13-alpha";
     private static final ClassLoader FORGE = new ClassLoader(null) {};
     private static final ClassLoader CLEANROOM = RelauncherTest.class.getClassLoader();
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 2})
+    void waitsForChildExitAndRestoresInterruptStatus(int interruptions) {
+        // Simulate waitFor() on the test thread without launching a child process.
+        class Child extends Process {
+            int waits;
+
+            @Override
+            public int waitFor() throws InterruptedException {
+                assertFalse(Thread.currentThread().isInterrupted(), "Interrupt restored before child exit");
+                if (++waits <= interruptions) throw new InterruptedException();
+                return 0;
+            }
+
+            @Override public OutputStream getOutputStream() { throw new AssertionError(); }
+            @Override public InputStream getInputStream() { throw new AssertionError(); }
+            @Override public InputStream getErrorStream() { throw new AssertionError(); }
+            @Override public int exitValue() { throw new AssertionError("Polled the child"); }
+            @Override public void destroy() { throw new AssertionError("Stopped the child"); }
+        }
+
+        Child child = new Child();
+        try {
+            Relauncher.waitForExit(child);
+            assertEquals(interruptions + 1, child.waits);
+            assertEquals(interruptions > 0, Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted(); // Keep the test worker clean.
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"org.prismlauncher.EntryPoint", "org.multimc.EntryPoint", "org.polymc.EntryPoint"})
